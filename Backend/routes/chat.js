@@ -1,107 +1,256 @@
 import express from "express";
-import Thread from "../models/Thread.js";
 import getOpenAIAPIResponse from "../utils/openai.js";
+import Chat from "../models/Chat.js";
 
 const router = express.Router();
 
-//test
-router.post("/test", async(req, res) => {
+
+// ✅ SEND MESSAGE
+
+router.post("/chat", async (req, res) => {
+
     try {
-        const thread = new Thread({
-            threadId: "abc",
-            title: "Testing New Thread2"
+
+        const {
+            message,
+            threadId,
+            image
+        } = req.body;
+
+        if (!message) {
+
+            return res.status(400).json({
+                error: "Message is required"
+            });
+
+        }
+
+        let assistantReply = "";
+
+        // 📷 IMAGE CHAT
+
+        if (image) {
+
+            const response = await fetch(
+                "http://127.0.0.1:11434/api/generate",
+                {
+
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body: JSON.stringify({
+
+                        model: "llava",
+
+                        prompt: message,
+
+                        images: [
+                            image.split(",")[1]
+                        ],
+
+                        stream: false
+
+                    })
+
+                }
+            );
+
+            const data =
+                await response.json();
+
+            assistantReply =
+                data.response ||
+                "No response generated.";
+
+        }
+
+        // 💬 NORMAL CHAT
+
+        else {
+
+            assistantReply =
+                await getOpenAIAPIResponse(
+                    message,
+                    image
+                );
+
+        }
+
+        // ✅ SAVE CHATS
+        // MongoDB fail = ignore
+
+        try {
+
+            // SAVE USER
+
+            await Chat.create({
+
+                role: "user",
+
+                content: message,
+
+                threadId:
+                    threadId || "default",
+
+                title:
+                    message.substring(0, 20)
+
+            });
+
+            // SAVE AI
+
+            await Chat.create({
+
+                role: "assistant",
+
+                content: assistantReply,
+
+                threadId:
+                    threadId || "default",
+
+                title:
+                    message.substring(0, 20)
+
+            });
+
+        } catch (dbError) {
+
+            console.log(
+                "MongoDB Offline:",
+                dbError.message
+            );
+
+        }
+
+        // ✅ ALWAYS SEND RESPONSE
+
+        res.status(200).json({
+
+            success: true,
+
+            reply: assistantReply
+
         });
 
-        const response = await thread.save();
-        res.send(response);
-    } catch(err) {
-        console.log(err);
-        res.status(500).json({error: "Failed to save in DB"});
+    } catch (error) {
+
+        console.log(error);
+
+        res.status(500).json({
+
+            error: "AI error"
+
+        });
+
     }
+
 });
 
-//Get all threads
-router.get("/thread", async(req, res) => {
-    try {
-        const threads = await Thread.find({}).sort({updatedAt: -1});
-        //descending order of updatedAt...most recent data on top
-        res.json(threads);
-    } catch(err) {
-        console.log(err);
-        res.status(500).json({error: "Failed to fetch threads"});
-    }
-});
 
-router.get("/thread/:threadId", async(req, res) => {
-    const {threadId} = req.params;
+// ✅ GET ALL THREADS
+
+router.get("/thread", async (req, res) => {
 
     try {
-        const thread = await Thread.findOne({threadId});
 
-        if(!thread) {
-            res.status(404).json({error: "Thread not found"});
-        }
+        const chats = await Chat.find();
 
-        res.json(thread.messages);
-    } catch(err) {
-        console.log(err);
-        res.status(500).json({error: "Failed to fetch chat"});
+        const uniqueThreads = Array.from(
+
+            new Map(
+
+                chats.map(item => [
+
+                    item.threadId,
+
+                    {
+                        threadId: item.threadId,
+                        title: item.title
+                    }
+
+                ])
+
+            ).values()
+
+        );
+
+        res.status(200).json(uniqueThreads);
+
+    } catch (error) {
+
+        console.log(error);
+
+        res.status(500).json({
+
+            error: "Failed to fetch threads"
+
+        });
+
     }
+
 });
+
+
+// ✅ GET SINGLE THREAD
+
+router.get("/thread/:threadId", async (req, res) => {
+
+    try {
+
+        const { threadId } = req.params;
+
+        const chats =
+            await Chat.find({ threadId });
+
+        res.status(200).json(chats);
+
+    } catch (error) {
+
+        console.log(error);
+
+        res.status(500).json({
+
+            error: "Failed to fetch chat"
+
+        });
+
+    }
+
+});
+
+
+// ✅ DELETE THREAD
 
 router.delete("/thread/:threadId", async (req, res) => {
-    const {threadId} = req.params;
 
     try {
-        const deletedThread = await Thread.findOneAndDelete({threadId});
 
-        if(!deletedThread) {
-            res.status(404).json({error: "Thread not found"});
-        }
+        const { threadId } = req.params;
 
-        res.status(200).json({success : "Thread deleted successfully"});
+        await Chat.deleteMany({
+            threadId
+        });
 
-    } catch(err) {
-        console.log(err);
-        res.status(500).json({error: "Failed to delete thread"});
+        res.status(200).json({
+            success: true
+        });
+
+    } catch (error) {
+
+        console.log(error);
+
+        res.status(500).json({
+
+            error: "Delete failed"
+
+        });
+
     }
+
 });
-
-router.post("/chat", async(req, res) => {
-    const {threadId, message} = req.body;
-
-    if(!threadId || !message) {
-        res.status(400).json({error: "missing required fields"});
-    }
-
-    try {
-        let thread = await Thread.findOne({threadId});
-
-        if(!thread) {
-            //create a new thread in Db
-            thread = new Thread({
-                threadId,
-                title: message,
-                messages: [{role: "user", content: message}]
-            });
-        } else {
-            thread.messages.push({role: "user", content: message});
-        }
-
-        const assistantReply = await getOpenAIAPIResponse(message);
-
-        thread.messages.push({role: "assistant", content: assistantReply});
-        thread.updatedAt = new Date();
-
-        await thread.save();
-        res.json({reply: assistantReply});
-    } catch(err) {
-        console.log(err);
-        res.status(500).json({error: "something went wrong"});
-    }
-});
-
-
-
 
 export default router;

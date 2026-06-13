@@ -24,13 +24,21 @@ function Sidebar() {
 
 
     const createNewChat = () => {
-        setNewChat(true);
-        setPrompt("");
-        setReply(null);
-        setCurrThreadId(uuidv1());
-        setPrevChats([]);
-    }
 
+        // 🔇 STOP AI VOICE
+        window.speechSynthesis.cancel();
+    
+        setNewChat(true);
+    
+        setPrompt("");
+    
+        setReply(null);
+    
+        setCurrThreadId(uuidv1());
+    
+        setPrevChats([]);
+    
+    }
     const changeThread = async (newThreadId) => {
         setCurrThreadId(newThreadId);
 
@@ -92,7 +100,7 @@ function Sidebar() {
             </ul>
  
             <div className="sign">
-                <p>By ApnaCollege &hearts;</p>
+                <p>By Vidhi Malviya &hearts;</p>
             </div>
         </section>
     )

@@ -1,14 +1,43 @@
-* {
-    color: #ececec;
-    font-family: Roboto, 'Open Sans', 'Helvetica Neue', sans-serif;
-}
-
-body {
+*{
     margin: 0;
     padding: 0;
+    box-sizing: border-box;
+
+    font-family:
+        Roboto,
+        'Open Sans',
+        'Helvetica Neue',
+        sans-serif;
 }
 
-.app {
-    background-color: #212121;
+body{
+
+    background: #212121;
+
+    transition: 0.3s;
+}
+
+/* DARK MODE */
+
+body.dark{
+
+    background: #212121;
+
+    color: white;
+}
+
+/* LIGHT MODE */
+
+body.light{
+
+    background: #f3f4f6;
+
+    color: black;
+}
+
+.app{
+
     display: flex;
+
+    height: 100vh;
 }
